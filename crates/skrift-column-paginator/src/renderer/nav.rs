@@ -34,7 +34,7 @@ impl RendererPreparation {
     fn document_update(&self) -> DocumentUpdate {
         let config = &self.config;
         let mut update = DocumentUpdate::default()
-            .width(config.column_width.clamp(200.0, 1200.0).round())
+            .width(config.column_width.max(1.0))
             .height(None)
             .font_size(config.font_size.clamp(8.0, 64.0).round())
             .reader_overrides(config.style_overrides.clone())
@@ -186,7 +186,7 @@ impl RendererPreparation {
             None => (saved_doc_index, saved_glyph_index, saved_nav_state, None),
         };
         let font_size = config.font_size.clamp(8.0, 64.0).round();
-        let column_width = config.column_width.clamp(200.0, 1200.0).round();
+        let column_width = config.column_width.max(1.0);
         let loaded = prepare(
             &document_uris[doc_index],
             load::DocumentLoadSettings {
@@ -577,13 +577,15 @@ impl RendererCore {
     }
 
     pub fn set_col_width(&mut self, glyph_shaper: &mut impl GlyphShaper, new_width: f64) {
-        let clamped = new_width.clamp(200.0, 1200.0);
-        let rounded = clamped.round();
-        let base_changed = (rounded - self.page.layout.base_col_width).abs() >= f64::EPSILON;
+        if !new_width.is_finite() || new_width <= 0.0 {
+            return;
+        }
+        let width = new_width.max(1.0);
+        let base_changed = (width - self.page.layout.base_col_width).abs() >= f64::EPSILON;
         let effective = if self.page.layout.size.width > 0.0 {
-            rounded.min(self.page.layout.size.width)
+            width.min(self.page.layout.size.width)
         } else {
-            rounded
+            width
         };
         let effective_changed = (effective - self.page.layout.col_width).abs() >= 0.1;
         if !base_changed && !effective_changed {
@@ -595,7 +597,7 @@ impl RendererCore {
             self.emit_operation_failed(crate::RendererOperation::UpdateDocument, error);
             return;
         }
-        let base_width = base_changed.then_some(rounded);
+        let base_width = base_changed.then_some(width);
         let effective_width = effective_changed.then_some(effective);
         self.page
             .layout
@@ -615,10 +617,15 @@ impl RendererCore {
         column_count: u8,
         column_gap: f64,
     ) {
-        if !available_width.is_finite() || available_width <= 0.0 {
+        if !available_width.is_finite() || available_width <= 0.0
+            || !column_width.is_finite() || column_width <= 0.0
+            || !column_gap.is_finite()
+        {
             return;
         }
-        let width = column_width.clamp(200.0, 1200.0).round();
+        // The host already fitted this width to its viewport and column count.
+        // Preserve fractional widths so rounding cannot discard a whole column.
+        let width = column_width.max(1.0);
         let layout = &self.page.layout;
         let request = ColumnViewportRequest {
             available_width: available_width / layout.scale.max(0.1),

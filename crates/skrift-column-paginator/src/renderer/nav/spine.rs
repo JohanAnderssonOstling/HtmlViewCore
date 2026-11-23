@@ -61,7 +61,7 @@ impl RendererCore {
         self.reader_palette = config.paint_palette;
         self.interaction_palette = config.interaction_palette;
         let viewport = self.page.layout.size * self.page.layout.scale;
-        let width = config.column_width.clamp(200.0, 1200.0).round();
+        let width = config.column_width.max(1.0);
         self.page.layout.scale = config.scale.clamp(0.5, 3.0);
         self.page.layout.max_col_count = config.max_column_count.map(|count| count.max(1));
         self.page.layout.commit_column_width(Some(width), Some(width));

@@ -334,7 +334,7 @@ impl RendererCore {
         image_loader: Option<Arc<dyn ImageLoader>>,
     ) -> Self {
         let image_service = Self::create_image_service(&services, provider.clone(), image_loader);
-        let column_width = config.column_width.clamp(200.0, 1200.0).round();
+        let column_width = config.column_width.max(1.0);
         let layout = ColumnLayout {
             col_width: column_width,
             base_col_width: column_width,
