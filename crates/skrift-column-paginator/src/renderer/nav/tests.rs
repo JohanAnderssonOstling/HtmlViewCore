@@ -4264,15 +4264,30 @@ fn narration_retains_earlier_elements_but_starts_on_the_visible_page() {
     );
     let (core, shaper) = pagination_core(&source, Size::new(240.0, 180.0), 1);
     let mut session = crate::RendererSession::from_core(core, shaper);
-    let (_, _, _, initial) = session.reading_items().unwrap();
-    session.follow_reading_target(initial[2].clone());
+    let initial = session.reading_session(|_| true).unwrap().content;
+    session.follow_reading_target(initial.target(2).unwrap().clone());
     session.prepare_frame(Size::new(240.0, 180.0));
-    let (_, start, glyph, all) = session.reading_items().unwrap();
+    let all = session.reading_session(|_| true).unwrap().content;
+    let (start, glyph) = all.start();
     assert!(start > 0, "backwards skips need the earlier elements");
     let addressing = session.render_view().addressing();
-    assert!(addressing.reading_text(&all[0]).contains("Earlier element"));
-    assert!(all[start].glyph_ranges.iter().any(|range| range.contains(&glyph)));
-    assert!(session.reading_target_cfi(&all[start]).is_some());
+    assert!(
+        addressing
+            .reading_text(all.target(0).unwrap())
+            .contains("Earlier element")
+    );
+    assert!(
+        all.target(start)
+            .unwrap()
+            .glyph_ranges
+            .iter()
+            .any(|range| range.contains(&glyph))
+    );
+    assert!(
+        session
+            .reading_target_cfi(all.target(start).unwrap())
+            .is_some()
+    );
 }
 
 #[test]
@@ -4286,19 +4301,19 @@ fn ruler_detects_narration_page_changes_without_manual_navigation() {
     let viewport = Size::new(400.0, 140.0);
     let (core, shaper) = pagination_core(&source, viewport, 1);
     let mut session = crate::RendererSession::from_core(core, shaper);
-    let (_, _, _, targets) = session.reading_items().unwrap();
+    let targets = session.reading_session(|_| true).unwrap().content;
     let revision = session.navigation_revision();
     assert!(
-        !session.follow_reading_target(targets[0].clone()),
+        !session.follow_reading_target(targets.target(0).unwrap().clone()),
         "a visible target must leave the ruler alone"
     );
     assert!(
-        session.follow_reading_target(targets[20].clone()),
+        session.follow_reading_target(targets.target(20).unwrap().clone()),
         "an offscreen target must reset the ruler"
     );
     assert_eq!(session.navigation_revision(), revision);
     session.prepare_frame(viewport);
-    assert!(!session.follow_reading_target(targets[20].clone()));
+    assert!(!session.follow_reading_target(targets.target(20).unwrap().clone()));
     assert_eq!(session.navigation_revision(), revision);
 }
 
@@ -5321,20 +5336,21 @@ fn reading_waits_for_the_next_document_without_replaying_the_old_one() {
     let revision = session.navigation_revision();
     session.advance_reading_document();
     assert!(
-        session.reading_items().is_none(),
+        session.reading_session(|_| true).is_none(),
         "old chapter fragments must be unavailable while the next chapter loads"
     );
     session.update_resources();
     assert!(
-        session.reading_items().is_none(),
+        session.reading_session(|_| true).is_none(),
         "a slow file read must keep narration waiting"
     );
     jobs.run();
     session.update_resources();
-    let (doc, _, _, items) = session.reading_items().unwrap();
-    assert_eq!(doc, 1);
+    let reading = session.reading_session(|_| true).unwrap();
+    assert_eq!(reading.document(), 1);
+    let items = reading.content;
     assert_eq!(
-        (session.render_view().addressing()).reading_text(&items[0]),
+        (session.render_view().addressing()).reading_text(items.target(0).unwrap()),
         "Second chapter"
     );
     assert_eq!(
@@ -5397,7 +5413,7 @@ fn delayed_link_navigation_is_manual_but_a_footnote_preview_is_not() {
                 .handled
         );
         assert!(session.pointer_up(click, crate::SelectionMode::Plain));
-        assert!(session.reading_items().is_none());
+        assert!(session.reading_session(|_| true).is_none());
         jobs.run();
         session.update_resources();
         if note {
@@ -5406,14 +5422,14 @@ fn delayed_link_navigation_is_manual_but_a_footnote_preview_is_not() {
                 revision,
                 "opening a note does not interrupt narration"
             );
-            assert_eq!(session.reading_items().unwrap().0, 0);
+            assert_eq!(session.reading_session(|_| true).unwrap().document(), 0);
         } else {
             assert_ne!(
                 session.navigation_revision(),
                 revision,
                 "a delayed chapter link must restart narration"
             );
-            assert_eq!(session.reading_items().unwrap().0, 1);
+            assert_eq!(session.reading_session(|_| true).unwrap().document(), 1);
         }
     }
 }
@@ -5706,25 +5722,29 @@ fn narration_items_are_unpaginated_and_materialize_text_on_demand() {
     );
     let (core, shaper) = pagination_core(&source, Size::new(240.0, 180.0), 1);
     let mut session = crate::RendererSession::from_core(core, shaper);
-    let (_, start, offset, items) = session.reading_items().unwrap();
+    let items = session.reading_session(|_| true).unwrap().content;
+    let (start, offset) = items.start();
     assert_eq!(items.len(), 3, "visual pages must not split logical items");
     assert_eq!(start, 0);
-    assert!(offset <= items[0].glyph_ranges[0].start);
+    assert!(offset <= items.target(0).unwrap().glyph_ranges[0].start);
     let addressing = session.render_view().addressing();
-    assert_eq!((addressing).reading_text(&items[1]), prose);
-    let mut middle = items[1].clone();
+    assert_eq!((addressing).reading_text(items.target(1).unwrap()), prose);
+    let mut middle = items.target(1).unwrap().clone();
     middle.glyph_ranges =
         vec![middle.glyph_ranges[0].start + 400..middle.glyph_ranges[0].start + 405];
     session.follow_reading_target(middle);
     session.prepare_frame(Size::new(240.0, 180.0));
-    let (_, start, offset, later) = session.reading_items().unwrap();
+    let later = session.reading_session(|_| true).unwrap().content;
+    let (start, offset) = later.start();
     assert_eq!(start, 1);
     assert!(
-        offset > items[1].glyph_ranges[0].start,
+        offset > items.target(1).unwrap().glyph_ranges[0].start,
         "start inside the visible paragraph"
     );
-    assert_eq!(
-        later, items,
+    assert!(
+        (0..later.len())
+            .map(|index| later.target(index))
+            .eq((0..items.len()).map(|index| items.target(index))),
         "previous-item navigation retains the original paragraph start"
     );
 }
@@ -5734,25 +5754,25 @@ fn narration_chunks_carry_normalized_text_and_original_glyphs() {
     let source = "<html><body><p>First ångström.  <em>Second cafés.</em><a role='doc-noteref'>99</a> Third.</p><table><tr><td>Excluded</td></tr></table></body></html>";
     let (core, shaper) = pagination_core(source, Size::new(240.0, 180.0), 1);
     let session = crate::RendererSession::from_core(core, shaper);
-    let (_, _, _, items) = session.reading_items().unwrap();
+    let items = session.reading_session(|_| true).unwrap().content;
     assert_eq!(items.len(), 1);
     let addressing = session.render_view().addressing();
     assert_eq!(
-        (addressing).reading_text(&items[0]),
+        (addressing).reading_text(items.target(0).unwrap()),
         "First ångström. Second cafés. Third."
     );
     let mut cursor = 0;
     let mut texts = Vec::new();
     loop {
         let (chunk, next) = addressing
-            .reading_chunk(&items[0], cursor, 400, |text| {
+            .reading_chunk(items.target(0).unwrap(), cursor, 400, |text| {
                 let end = text.find('.').map_or(text.len(), |index| index + 1);
                 Some(0..end)
             })
             .unwrap();
         assert_eq!(
             chunk.target,
-            (items[0]).with_glyph_ranges(chunk.target.glyph_ranges.clone()),
+            (items.target(0).unwrap()).with_glyph_ranges(chunk.target.glyph_ranges.clone()),
         );
         assert_eq!(
             (addressing).reading_text(&chunk.target),
@@ -5767,8 +5787,9 @@ fn narration_chunks_carry_normalized_text_and_original_glyphs() {
     assert_eq!(texts, ["First ångström.", "Second cafés.", "Third."]);
     assert!(
         addressing
-            .reading_chunk(&items[0], u32::MAX, 400, |text| (!text.is_empty())
-                .then_some(0..text.len()))
+            .reading_chunk(items.target(0).unwrap(), u32::MAX, 400, |text| (!text
+                .is_empty())
+            .then_some(0..text.len()))
             .is_none()
     );
 }
@@ -5778,14 +5799,14 @@ fn narration_bounded_chunks_preserve_unicode_and_disjoint_source_ranges() {
     let source = "<html><body><p>界界界 <em>ångström</em><a role='doc-noteref'>99</a> cafés 界界界.</p></body></html>";
     let (core, shaper) = pagination_core(source, Size::new(240.0, 180.0), 1);
     let session = crate::RendererSession::from_core(core, shaper);
-    let (_, _, _, items) = session.reading_items().unwrap();
+    let items = session.reading_session(|_| true).unwrap().content;
     let addressing = session.render_view().addressing();
-    let expected = (addressing).reading_text(&items[0]);
+    let expected = (addressing).reading_text(items.target(0).unwrap());
     let mut actual = String::new();
     let mut cursor = 0;
     loop {
         let (chunk, next) = addressing
-            .reading_chunk(&items[0], cursor, 7, |text| {
+            .reading_chunk(items.target(0).unwrap(), cursor, 7, |text| {
                 assert!(
                     text.chars().count() <= 8,
                     "extraction is bounded, including lookahead"
@@ -5816,7 +5837,7 @@ fn narration_bounded_chunks_preserve_unicode_and_disjoint_source_ranges() {
             .collect::<String>()
     );
     let (whole, next) = addressing
-        .reading_chunk(&items[0], 0, 400, |text| Some(0..text.len()))
+        .reading_chunk(items.target(0).unwrap(), 0, 400, |text| Some(0..text.len()))
         .unwrap();
     assert_eq!(whole.text, expected);
     assert!(

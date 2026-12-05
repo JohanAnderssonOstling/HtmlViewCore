@@ -14,15 +14,7 @@ use skrift_column_paginator::{
 use kurbo::{Rect, Size};
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum ReadingRulerStyle {
-    Band,
-    Focus,
-    Underline,
-    #[default]
-    #[serde(other)]
-    Off,
-}
+pub use reader_types::ReadingRulerStyle;
 
 #[derive(Clone, Default)]
 pub(super) struct ReadingRuler {
@@ -236,8 +228,8 @@ pub(super) fn paint_ruler(quads: &[(Rect, Hsla)], bounds: Bounds<Pixels>, window
 #[cfg(test)]
 mod tests {
     use super::*;
-    use html::layout::BoxId;
     use gpui::TestAppContext;
+    use html::layout::BoxId;
     use skrift_column_paginator::{RendererInitialConfig, ResourceProvider};
     use std::{io, sync::Arc};
 
@@ -384,7 +376,9 @@ mod tests {
 
     #[gpui::test]
     fn reading_ruler_steps_then_turns_pages_in_both_directions(cx: &mut TestAppContext) {
-        let (document, visual) = cx.add_window_view(|window, cx| HtmlView::from_provider(Arc::new(RulerBook), vec!["book.html".into()], 0, None, RendererInitialConfig { max_column_count: Some(1), ..Default::default() }, window, cx).expect("fixture document must load"));
+        let (document, visual) = cx.add_window_view(|window, cx| {
+            HtmlView::from_provider(Arc::new(RulerBook), vec!["book.html".into()], 0, None, RendererInitialConfig { max_column_count: Some(1), ..Default::default() }, window, cx).expect("fixture document must load")
+        });
         visual.simulate_resize(gpui::size(gpui::px(600.0), gpui::px(400.0)));
         visual.run_until_parked();
         document.update(visual, |view, cx| {
@@ -428,7 +422,9 @@ mod tests {
 
     #[gpui::test]
     fn reading_ruler_reflows_and_does_not_rebuild_page_paint(cx: &mut TestAppContext) {
-        let (document, visual) = cx.add_window_view(|window, cx| HtmlView::from_provider(Arc::new(RulerBook), vec!["book.html".into()], 0, None, RendererInitialConfig { max_column_count: Some(1), ..Default::default() }, window, cx).expect("fixture document must load"));
+        let (document, visual) = cx.add_window_view(|window, cx| {
+            HtmlView::from_provider(Arc::new(RulerBook), vec!["book.html".into()], 0, None, RendererInitialConfig { max_column_count: Some(1), ..Default::default() }, window, cx).expect("fixture document must load")
+        });
         visual.simulate_resize(gpui::size(gpui::px(600.0), gpui::px(400.0)));
         visual.run_until_parked();
         let anchor = document.update(visual, |view, cx| {
@@ -453,21 +449,8 @@ mod tests {
 
     #[gpui::test]
     fn reading_ruler_stays_painted_after_settings_changes(cx: &mut TestAppContext) {
-        let config = RendererInitialConfig {
-            max_column_count: Some(1),
-            ..Default::default()
-        };
-        let (document, visual) = cx.add_window_view(|window, cx| {
-            HtmlView::from_provider(
-                Arc::new(RulerBook),
-                vec!["book.html".into()],
-                0,
-                None,
-                config,
-                window,
-                cx,
-            ).expect("fixture document must load")
-        });
+        let config = RendererInitialConfig { max_column_count: Some(1), ..Default::default() };
+        let (document, visual) = cx.add_window_view(|window, cx| HtmlView::from_provider(Arc::new(RulerBook), vec!["book.html".into()], 0, None, config, window, cx).expect("fixture document must load"));
         visual.simulate_resize(size(px(600.0), px(400.0)));
         visual.run_until_parked();
         document.update(visual, |view, cx| {
@@ -700,33 +683,15 @@ mod tests {
     #[gpui::test]
     fn visible_text_inside_a_hidden_line_still_counts(cx: &mut TestAppContext) {
         let markup = "<p>Before</p><p style='visibility:hidden'>Hidden <span style='visibility:visible'>Visible</span> hidden tail</p><p>After</p>";
-        let config = RendererInitialConfig {
-            max_column_count: Some(1),
-            ..Default::default()
-        };
-        let (document, visual) = cx.add_window_view(|window, cx| {
-            HtmlView::from_provider(
-                Arc::new(StructuredBook(markup)),
-                vec!["book.html".into()],
-                0,
-                None,
-                config,
-                window,
-                cx,
-            )
-            .expect("fixture document must load")
-        });
+        let config = RendererInitialConfig { max_column_count: Some(1), ..Default::default() };
+        let (document, visual) = cx.add_window_view(|window, cx| HtmlView::from_provider(Arc::new(StructuredBook(markup)), vec!["book.html".into()], 0, None, config, window, cx).expect("fixture document must load"));
         visual.simulate_resize(size(px(600.0), px(400.0)));
         visual.run_until_parked();
         document.update(visual, |view, _| {
             let lines = view.renderer.visible_reading_lines();
             assert_eq!(lines.len(), 3);
             let text = view.renderer.render_view().text();
-            assert_eq!(
-                text_paint::render_text_view_character_at(text, lines[1].glyphs.start as usize),
-                Some('V'),
-                "anchor the line on its visible text, skipping the hidden prefix"
-            );
+            assert_eq!(text_paint::render_text_view_character_at(text, lines[1].glyphs.start as usize), Some('V'), "anchor the line on its visible text, skipping the hidden prefix");
         });
     }
 
@@ -793,8 +758,8 @@ mod tests {
             view.prepare_ruler();
             view.step_reading_ruler(true, cx);
             view.prepare_ruler();
-            let (_, _, _, items) = view.renderer.reading_items().unwrap();
-            let target = items[40].clone();
+            let items = view.renderer.reading_session(|_| true).unwrap().content;
+            let target = items.target(40).unwrap().clone();
             let start = target.glyph_ranges[0].start;
             let revision = view.renderer.navigation_revision();
             view.follow_reading_target(target, cx);

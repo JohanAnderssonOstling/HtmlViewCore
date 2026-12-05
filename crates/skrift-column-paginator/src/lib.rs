@@ -65,8 +65,9 @@ use html::render::Painter;
 
 mod session;
 pub use session::{
-    ContentHit, FramePainter, PointerDownOptions, PointerDownOutcome, PointerMoveOutcome,
-    PreparedFrame, ReadingLine, RendererSession, VisibleTextMatch, VisibleTextMatches,
+    ContentHit, FollowedReading, FramePainter, PointerDownOptions, PointerDownOutcome,
+    PointerMoveOutcome, PreparedFrame, ReadingLine, ReadingSession, RendererSession,
+    VisibleTextMatch, VisibleTextMatches,
 };
 
 /// Search results use the same package addresses as navigation and selection.

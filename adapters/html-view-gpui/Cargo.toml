@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+reader-types = { path = "../../../Html-Prototype/client/reader-types" }
 async-channel = "2"
 gpui.workspace = true
 html = { package = "skrift", path = "../../../HtmlEngine/crates/html" }

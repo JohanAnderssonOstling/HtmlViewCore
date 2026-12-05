@@ -84,8 +84,10 @@ fn publication_cfis_cover_resume_search_annotations_selection_and_narration() {
         mode: crate::SelectionMode::Semantic,
     });
     let session = RendererSession::from_core(core, shaper);
-    let (_, _, _, items) = session.reading_items().unwrap();
-    let narration = session.reading_target_cfi(&items[0]).unwrap();
+    let items = session.reading_session(|_| true).unwrap().content;
+    let narration = session
+        .reading_target_cfi(items.target(0).unwrap())
+        .unwrap();
     assert!(narration.starts_with("epubcfi(/8[spine]/2!"));
     let (selected, _) = session.selected_passage().unwrap();
     assert!(selected.starts_with("epubcfi(/8[spine]/2!"));

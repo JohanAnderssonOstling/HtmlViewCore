@@ -315,6 +315,8 @@ pub enum RendererEvent {
     },
     /// One settled page location and its progress, emitted after pagination.
     ReadingPositionChanged(ReadingPosition),
+    /// Reading content is available after a pending navigation settled or was cancelled.
+    ReadingReady,
     TitleChanged(Option<String>),
     MatchInfo {
         current: usize,

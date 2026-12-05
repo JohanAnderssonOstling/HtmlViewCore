@@ -27,14 +27,13 @@ use gpui::{
     Render, ScrollDelta, ScrollWheelEvent, Style, Window, WindowTextSystem, relative,
 };
 use html::export::TableExportFormat;
-use html::reading::ReadingFragment;
 use image::RgbaImage;
 use kurbo::{Point, Size};
 use skrift_column_paginator::{
     BlockingJob, BlockingJobSpawner, ClipboardWrite, ContentHit, DisplayCacheKey, FontFace,
     FrameDisplayCacheKeys, FrameGeometryCacheKey, InteractionPalette, PointerDownOptions,
-    ReadingTarget, RendererCommand, RendererEffects, RendererEvent, RendererServices,
-    RendererSession, ResourceProvider, SelectionMode, VisibleTextMatches,
+    ReadingSession, ReadingTarget, RendererCommand, RendererEffects, RendererEvent,
+    RendererServices, RendererSession, ResourceProvider, SelectionMode, VisibleTextMatches,
 };
 
 use gpui::AppContext;
@@ -672,7 +671,9 @@ impl Element for HtmlDocumentElement {
 
 /// A short tap on ordinary document text that activated no link or image.
 #[derive(Clone, Copy, Debug)]
-pub struct DocumentTap;
+pub struct DocumentTap {
+    pub position: GpuiPoint<Pixels>,
+}
 
 impl EventEmitter<RendererEvent> for HtmlView {}
 impl EventEmitter<DocumentTap> for HtmlView {}
@@ -874,6 +875,40 @@ impl HtmlView {
     pub fn current_cfi(&self) -> Option<String> {
         self.renderer.current_cfi()
     }
+    pub fn reading_session(&self, include: impl FnMut(&str) -> bool) -> Option<ReadingSession> {
+        self.renderer.reading_session(include)
+    }
+    pub fn reading_location(&self, session: &ReadingSession, index: usize) -> Option<String> {
+        self.renderer.reading_location(session, index)
+    }
+    pub fn reading_chunk(
+        &self,
+        session: &mut ReadingSession,
+        index: usize,
+        cursor: u32,
+        max_chars: usize,
+        select: impl FnOnce(&str) -> Option<Range<usize>>,
+    ) -> Option<(String, u64, Option<u32>)> {
+        self.renderer
+            .reading_chunk(session, index, cursor, max_chars, select)
+    }
+    pub fn follow_reading_chunk(
+        &mut self,
+        session: &mut ReadingSession,
+        marker: u64,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let followed = self.renderer.follow_reading_chunk(session, marker)?;
+        if followed.moved {
+            self.reset_ruler(true);
+        }
+        self.flush_effects(cx);
+        followed.location
+    }
+    pub fn clear_reading(&mut self, cx: &mut Context<Self>) {
+        self.renderer.clear_reading();
+        self.flush_effects(cx);
+    }
     pub fn reading_document(&self) -> Option<usize> {
         self.renderer.reading_document()
     }
@@ -886,27 +921,6 @@ impl HtmlView {
     ) -> VisibleTextMatches<'_> {
         self.renderer.match_visible_text(patterns)
     }
-    pub fn reading_items(&self) -> Option<(usize, usize, u32, Vec<ReadingTarget>)> {
-        self.renderer.reading_items()
-    }
-    pub fn reading_chunk(
-        &self,
-        target: &ReadingTarget,
-        glyph_start: u32,
-        max_chars: usize,
-        select: impl FnOnce(&str) -> Option<Range<usize>>,
-    ) -> Option<(ReadingFragment, Option<u32>)> {
-        self.renderer.render_view().addressing().reading_chunk(
-            target,
-            glyph_start,
-            max_chars,
-            select,
-        )
-    }
-    pub fn reading_target_cfi(&self, target: &ReadingTarget) -> Option<String> {
-        self.renderer.reading_target_cfi(target)
-    }
-
     pub fn navigation_revision(&self) -> u64 {
         self.renderer.navigation_revision()
     }
@@ -1633,7 +1647,7 @@ impl HtmlView {
                 let activated = self.touch_selection_only
                     && self.renderer.activate_tap(self.document_point(event.position));
                 if !activated {
-                    cx.emit(DocumentTap);
+                    cx.emit(DocumentTap { position: event.position });
                 }
             }
         }

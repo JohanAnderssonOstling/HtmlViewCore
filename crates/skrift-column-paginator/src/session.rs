@@ -1,3 +1,6 @@
+mod reading;
+pub use reading::{FollowedReading, ReadingSession};
+
 use html::Error as DocumentError;
 #[cfg(test)]
 use html_engine_model::page_placements;
@@ -455,15 +458,6 @@ impl<S: GlyphShaper> RendererSession<S> {
             .pending_navigation
             .is_none()
             .then(|| self.core.nav.current_document())
-    }
-
-    /// Readable block addresses and the source glyph at the visible position.
-    /// Text is materialized by the caller as each item is requested.
-    pub fn reading_items(&self) -> Option<(usize, usize, u32, Vec<ReadingTarget>)> {
-        let doc = self.reading_document()?;
-        let start = self.core.page.geometry().reading_start();
-        let (index, items) = self.render_view().addressing().reading_targets_at(start);
-        Some((doc, index, start, items))
     }
 
     pub fn reading_target_cfi(&self, target: &ReadingTarget) -> Option<String> {

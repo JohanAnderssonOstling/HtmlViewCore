@@ -43,6 +43,7 @@ impl RendererCore {
     pub(crate) fn cancel_pending_navigation(&mut self) {
         if self.pending_navigation.take().is_some() {
             self.effects.request_repaint();
+            self.effects.emit(RendererEvent::ReadingReady);
         }
     }
 
@@ -69,7 +70,7 @@ impl RendererCore {
             return false;
         }
         if doc == self.nav.current_document() {
-            self.pending_navigation = None;
+            self.cancel_pending_navigation();
             return false;
         }
         let Some(uri) = self.nav.document_uris().get(doc).cloned() else {
@@ -156,6 +157,7 @@ impl RendererCore {
         }
         self.prepared_navigation = None;
 
+        self.effects.emit(RendererEvent::ReadingReady);
         self.effects.request_repaint();
     }
 }
